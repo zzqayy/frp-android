@@ -78,4 +78,24 @@
     <string name="export_file_name">frp_configs_export.json</string>
     <string name="label_format">格式：</string>
 
+    <!-- TLS 证书配置 -->
+    <string name="action_tls">TLS证书</string>
+    <string name="tls_config_title">TLS 证书配置</string>
+    <string name="tls_enable">启用 TLS</string>
+    <string name="tls_cert_file">客户端证书文件</string>
+    <string name="tls_key_file">客户端私钥文件</string>
+    <string name="tls_trusted_ca_file">CA 证书文件</string>
+    <string name="tls_cert_file_hint">未选择</string>
+    <string name="tls_select_file">选择文件</string>
+    <string name="tls_clear">清除</string>
+    <string name="tls_apply">应用</string>
+    <string name="tls_file_copied">证书文件已复制到配置目录</string>
+    <string name="tls_file_copy_failed">证书文件复制失败</string>
+    <string name="tls_applied">TLS 配置已应用</string>
+    <string name="tls_need_cert_and_key">客户端证书和私钥必须同时配置</string>
+    <string name="tls_desc_enable">启用 TLS 加密连接（默认已启用）</string>
+    <string name="tls_desc_cert">用于服务端验证客户端身份（双向认证）</string>
+    <string name="tls_desc_key">客户端私钥，须与证书配对使用</string>
+    <string name="tls_desc_ca">用于验证服务端证书（单向/双向认证）</string>
+
 </resources>

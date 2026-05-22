@@ -9,6 +9,12 @@ protocol = "tcp"
 connectServerLocalIP = "0.0.0.0"
 tlsEnable = true
 disableCustomTLSFirstByte = false
+
+[transport.tls]
+enable = true
+# certFile = "client.crt"
+# keyFile = "client.key"
+# trustedCaFile = "ca.crt"
 udpPacketSize = 1500
 poolCount = 5
 tcpMux = true

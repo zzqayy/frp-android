@@ -36,7 +36,10 @@
   "transport": {
     "dialServerTimeout": 10,
     "dialServerKeepalive": 7200,
-    "proxyURL": ""
+    "proxyURL": "",
+    "tls": {
+      "enable": true
+    }
   },
   "proxies": [
     {

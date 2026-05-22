@@ -1,6 +1,7 @@
 package max.plus.frp.ui;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Menu;
@@ -9,15 +10,18 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.appcompat.widget.Toolbar;
 
 import com.afollestad.materialdialogs.MaterialDialog;
 import max.plus.frp.ConfigFileStore;
 import max.plus.frp.R;
+import max.plus.frp.TlsConfigHelper;
 import max.plus.frp.database.FrpcDatabase;
 import max.plus.frp.database.FrpsDatabase;
 import max.plus.frp.database.Config;
@@ -45,6 +49,13 @@ public class IniEditActivity extends AppCompatActivity {
 
     private Config config;
     private static final String[] SUPPORTED_FORMATS = {"ini", "toml", "yaml", "json"};
+
+    private static final int REQUEST_CODE_CERT_FILE = 1001;
+    private static final int REQUEST_CODE_KEY_FILE = 1002;
+    private static final int REQUEST_CODE_CA_FILE = 1003;
+
+    private MaterialDialog currentTlsDialog;
+    private TlsConfigHelper currentTlsHelper;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,15 +85,16 @@ public class IniEditActivity extends AppCompatActivity {
         switch (item.getItemId()) {
             case R.id.action_template:
                 Intent templateIntent = new Intent(IniEditActivity.this, TemplateActivity.class);
-                // 传递当前配置的格式信息
                 if (config != null && config.getFormat() != null) {
                     templateIntent.putExtra("format", config.getFormat());
                 } else {
-                    // 如果没有格式信息，尝试从配置内容推断
                     String inferredFormat = inferFormatFromContent(config != null ? config.getCfg() : "");
                     templateIntent.putExtra("format", inferredFormat);
                 }
                 startActivity(templateIntent);
+                break;
+            case R.id.action_tls:
+                showTlsConfigDialog();
                 break;
             case R.id.action_save:
                 actionSave();
@@ -268,6 +280,148 @@ public class IniEditActivity extends AppCompatActivity {
 
     private String normalizeConfigName(String name) {
         return TextUtils.isEmpty(name) ? getString(R.string.noName) : name.trim();
+    }
+
+    private void showTlsConfigDialog() {
+        String format = config != null ? config.getFormat() : "toml";
+        String cfg = editText.getText();
+        currentTlsHelper = TlsConfigHelper.parseFromConfig(cfg, format);
+
+        currentTlsDialog = new MaterialDialog.Builder(this)
+                .title(R.string.tls_config_title)
+                .canceledOnTouchOutside(false)
+                .autoDismiss(false)
+                .negativeText(R.string.cancel)
+                .positiveText(R.string.tls_apply)
+                .onNegative((dialog, which) -> {
+                    currentTlsHelper = null;
+                    dialog.dismiss();
+                })
+                .customView(R.layout.dialog_tls_config, false)
+                .onPositive((dialog, which) -> {
+                    applyTlsConfig();
+                })
+                .show();
+
+        initTlsDialogViews();
+    }
+
+    private void initTlsDialogViews() {
+        View customView = currentTlsDialog.getCustomView();
+        if (customView == null) return;
+
+        SwitchCompat switchEnable = customView.findViewById(R.id.switch_tls_enable);
+        TextView tvCertPath = customView.findViewById(R.id.tv_cert_file_path);
+        TextView tvKeyPath = customView.findViewById(R.id.tv_key_file_path);
+        TextView tvCaPath = customView.findViewById(R.id.tv_ca_file_path);
+
+        switchEnable.setChecked(currentTlsHelper.enable);
+        tvCertPath.setText(currentTlsHelper.certFilePath != null ? currentTlsHelper.certFilePath : "");
+        tvKeyPath.setText(currentTlsHelper.keyFilePath != null ? currentTlsHelper.keyFilePath : "");
+        tvCaPath.setText(currentTlsHelper.trustedCaFilePath != null ? currentTlsHelper.trustedCaFilePath : "");
+
+        // File select buttons
+        customView.findViewById(R.id.btn_cert_select).setOnClickListener(v -> openFilePicker(REQUEST_CODE_CERT_FILE));
+        customView.findViewById(R.id.btn_key_select).setOnClickListener(v -> openFilePicker(REQUEST_CODE_KEY_FILE));
+        customView.findViewById(R.id.btn_ca_select).setOnClickListener(v -> openFilePicker(REQUEST_CODE_CA_FILE));
+
+        // Clear buttons
+        customView.findViewById(R.id.btn_cert_clear).setOnClickListener(v -> {
+            currentTlsHelper.certFilePath = null;
+            tvCertPath.setText("");
+        });
+        customView.findViewById(R.id.btn_key_clear).setOnClickListener(v -> {
+            currentTlsHelper.keyFilePath = null;
+            tvKeyPath.setText("");
+        });
+        customView.findViewById(R.id.btn_ca_clear).setOnClickListener(v -> {
+            currentTlsHelper.trustedCaFilePath = null;
+            tvCaPath.setText("");
+        });
+    }
+    
+    private void openFilePicker(int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, requestCode);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (currentTlsHelper == null || currentTlsDialog == null) return;
+
+        Uri uri = data.getData();
+        // Take persistable permission so we can read the file later
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
+
+        String configUid = config.getUid();
+        View customView = currentTlsDialog.getCustomView();
+        if (customView == null) return;
+
+        String copiedPath = null;
+        TextView tvPath = null;
+
+        if (requestCode == REQUEST_CODE_CERT_FILE) {
+            copiedPath = TlsConfigHelper.copyCertFile(this, uri, configUid, TlsConfigHelper.getCertFileName());
+            if (copiedPath != null) {
+                currentTlsHelper.certFilePath = copiedPath;
+                tvPath = customView.findViewById(R.id.tv_cert_file_path);
+            }
+        } else if (requestCode == REQUEST_CODE_KEY_FILE) {
+            copiedPath = TlsConfigHelper.copyCertFile(this, uri, configUid, TlsConfigHelper.getKeyFileName());
+            if (copiedPath != null) {
+                currentTlsHelper.keyFilePath = copiedPath;
+                tvPath = customView.findViewById(R.id.tv_key_file_path);
+            }
+        } else if (requestCode == REQUEST_CODE_CA_FILE) {
+            copiedPath = TlsConfigHelper.copyCertFile(this, uri, configUid, TlsConfigHelper.getCaFileName());
+            if (copiedPath != null) {
+                currentTlsHelper.trustedCaFilePath = copiedPath;
+                tvPath = customView.findViewById(R.id.tv_ca_file_path);
+            }
+        }
+
+        if (copiedPath != null && tvPath != null) {
+            tvPath.setText(copiedPath);
+            Toast.makeText(this, R.string.tls_file_copied, Toast.LENGTH_SHORT).show();
+        } else if (copiedPath == null && (requestCode == REQUEST_CODE_CERT_FILE
+                || requestCode == REQUEST_CODE_KEY_FILE
+                || requestCode == REQUEST_CODE_CA_FILE)) {
+            Toast.makeText(this, R.string.tls_file_copy_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void applyTlsConfig() {
+        if (currentTlsHelper == null) return;
+
+        View customView = currentTlsDialog.getCustomView();
+        if (customView != null) {
+            SwitchCompat switchEnable = customView.findViewById(R.id.switch_tls_enable);
+            currentTlsHelper.enable = switchEnable.isChecked();
+        }
+
+        // Validate: cert and key must be both set or both empty
+        boolean hasCert = currentTlsHelper.certFilePath != null && !currentTlsHelper.certFilePath.isEmpty();
+        boolean hasKey = currentTlsHelper.keyFilePath != null && !currentTlsHelper.keyFilePath.isEmpty();
+        if (hasCert != hasKey) {
+            Toast.makeText(this, R.string.tls_need_cert_and_key, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String format = config != null ? config.getFormat() : "toml";
+        String currentCfg = editText.getText();
+        String newCfg = currentTlsHelper.applyToConfig(currentCfg, format);
+        editText.setText(newCfg, 1);
+
+        Toast.makeText(this, R.string.tls_applied, Toast.LENGTH_SHORT).show();
+        currentTlsHelper = null;
+        currentTlsDialog.dismiss();
     }
 
 

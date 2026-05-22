@@ -38,6 +38,11 @@ transport:
   dialServerTimeout: 10
   dialServerKeepalive: 7200
   proxyURL: ""
+  tls:
+    enable: true
+    # certFile: "client.crt"
+    # keyFile: "client.key"
+    # trustedCaFile: "ca.crt"
 
 proxies:
   - name: "ssh"

@@ -10,6 +10,12 @@
         android:title="@string/action_template"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/action_tls"
+        android:icon="@drawable/ic_lock_white"
+        android:orderInCategory="99"
+        android:title="@string/action_tls"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/action_save"
         android:icon="@drawable/ic_save_white"
         android:orderInCategory="100"
